@@ -1,5 +1,9 @@
 # AI Gateway Cost
 
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/colearendt/ai-gateway-cost)
+
+See [deployment and Access setup](#deploy-to-cloudflare) before opening the dashboard to your team.
+
 An internal dashboard for reported AI Gateway spend. It stores daily provider/model aggregates in D1 independently of Gateway log retention; no raw logs, prompts, or responses are stored. Cloudflare Access is the login boundary. Everyone allowed by the Access policy can edit shared settings and notes.
 
 ## What to expect on the first visit
@@ -23,11 +27,27 @@ npx wrangler d1 migrations apply ai-gateway-cost --local
 npm run dev
 ```
 
-## Private deployment
+## Deploy to Cloudflare
 
-1. Create D1 with `npx wrangler d1 create ai-gateway-cost` and set the returned ID in `wrangler.jsonc`. The deploy script applies migrations using the `DB` binding.
-2. Set `CF_ACCOUNT_ID` and `CF_AI_GATEWAY_ID` as Worker variables. Set `CF_API_TOKEN` with `npx wrangler secret put CF_API_TOKEN`, or in the Worker dashboard. Use an account-scoped token with AI Gateway Read or AI Gateway Metadata Read. For local use, set all three values in a gitignored `.dev.vars` file.
-3. Configure Cloudflare Access to cover the **entire** intended custom hostname, including `/api/*`, before exposing the Worker there. Keep the `workers.dev` and preview URLs disabled. This app does **not** authenticate requests independently of Access.
-4. Run `npm run deploy`, attach the protected custom hostname, and verify signed-out requests are blocked on both `/` and `/api/dashboard`. Sign in, click **Import recent logs**, and compare the latest completed day with the Gateway.
+Click the button above once the source repository is public. Choose the Cloudflare account for the Worker and its database. The template declares these inputs for Cloudflare's setup screen:
 
-A Deploy to Cloudflare button still requires a public GitHub URL. Do not publish credentials, Gateway data, or internal Access settings with the source code.
+| Input | What to enter |
+| --- | --- |
+| `DB` | Use a dedicated D1 database. The button provisions and binds it in your account, replacing the template's placeholder ID. The default deploy command applies the schema migrations before deploying the Worker. |
+| `CF_ACCOUNT_ID` | The Cloudflare account ID that owns the Gateway. |
+| `CF_AI_GATEWAY_ID` | The ID of an existing AI Gateway with logging enabled. |
+| `CF_API_TOKEN` (secret) | A Cloudflare API token scoped to the Gateway account with AI Gateway Read or AI Gateway Metadata Read. Enter it only in a secret field, never in Git or a plaintext variable. |
+
+If the setup screen doesn't offer a credential field, add it under **Workers & Pages → your Worker → Settings → Variables and Secrets**. Use **Text** for the two IDs and **Secret** for the token. If you set the IDs in the dashboard, also set the same non-secret values in the generated repository's Wrangler config for future deploys.
+
+### Protect and attach a hostname
+
+The Deploy to Cloudflare setup does not configure an Access policy or custom hostname. The template ships with `workers.dev` and preview URLs disabled and no custom route. Leave them disabled; the app does not have its own login.
+
+1. Before attaching a hostname, enable [Worker-level Cloudflare Access](https://developers.cloudflare.com/workers/configuration/cloudflare-access/#protect-one-worker) under **Workers & Pages → your Worker → Access**, select **All traffic**, and choose who can sign in. Alternatively, create a [self-hosted Access application](https://developers.cloudflare.com/workers/configuration/cloudflare-access/#protect-a-specific-hostname-custom-domain-or-path) covering the entire intended hostname, not just a single path.
+2. In **Settings → Domains & Routes → Add → Custom Domain**, attach the protected hostname from an active Cloudflare zone. Do not add any unprotected routes or path-level bypass policies.
+3. In a signed-out browser, confirm both `/` and `/api/dashboard` require sign-in or are blocked. Then sign in and click **Import recent logs** to verify the Gateway connection.
+
+### Deploy manually instead
+
+Create a D1 database with `npx wrangler d1 create ai-gateway-cost`, replace the placeholder ID in `wrangler.jsonc`, and set the two Gateway IDs in `vars`. Run `npm run deploy`, then set the token as a Worker secret with `npx wrangler secret put CF_API_TOKEN` or in the dashboard. Follow the Access steps above before attaching a hostname. For local development, you can put all three Gateway values in a gitignored `.dev.vars` file.
