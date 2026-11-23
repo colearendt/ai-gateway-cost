@@ -2,8 +2,12 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "ai-gateway-cost",
   "main": "src/worker.ts",
+  "workers_dev": false,
+  "preview_urls": false,
   "compatibility_date": "2025-01-01",
   "compatibility_flags": ["nodejs_compat"],
+  "keep_vars": true,
+  "vars": { "CF_ACCOUNT_ID": "", "CF_AI_GATEWAY_ID": "" },
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
