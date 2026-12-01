@@ -39,10 +39,10 @@ Click the button above once the source repository is public. Choose the Cloudfla
 
 | Input | What to enter |
 | --- | --- |
-| `DB` | Use a dedicated D1 database. The button provisions and binds it in your account, replacing the template's placeholder ID. The default deploy command applies the schema migrations before deploying the Worker. |
-| `CF_ACCOUNT_ID` | The Cloudflare account ID that owns the Gateway. |
+| `DB` | Use a dedicated D1 database. The default deploy command applies the schema migrations before deploying the Worker. If setup leaves the placeholder database ID in place, use the manual deployment steps below. |
+| `CF_ACCOUNT_ID` | In the Cloudflare dashboard, select the account that owns the Gateway and copy the **Account ID** from Account Home. This is not a zone ID. |
 | `CF_AI_GATEWAY_ID` | The ID of an existing AI Gateway with logging enabled. |
-| `CF_API_TOKEN` (secret) | A Cloudflare API token scoped to the Gateway account with AI Gateway Read or AI Gateway Metadata Read. Enter it only in a secret field, never in Git or a plaintext variable. |
+| `CF_API_TOKEN` (secret) | A Cloudflare API token with the **AI Gateway Read** permission, scoped to the one account that owns the gateway. The setup screen links to the token page with a name filled in; choose that permission there. Enter it only in a secret field, never in Git or a plaintext variable. |
 
 If the setup screen doesn't offer a credential field, add it under **Workers & Pages → your Worker → Settings → Variables and Secrets**. Use **Text** for the two IDs and **Secret** for the token. If you set the IDs in the dashboard, also set the same non-secret values in the generated repository's Wrangler config for future deploys.
 
