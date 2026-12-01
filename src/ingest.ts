@@ -3,6 +3,24 @@ import type { GatewayLog } from './core/types';
 
 export interface GatewayConfig { CF_ACCOUNT_ID: string; CF_AI_GATEWAY_ID: string; CF_API_TOKEN: string }
 type Log = Omit<GatewayLog, 'cost'> & { cost: number | null };
+type GatewayPage = { success: boolean; result: unknown[]; result_info?: { truncated?: boolean } };
+
+const importMessages = {
+  fetch: 'Could not reach the Gateway API.',
+  decode: 'Could not read the Gateway API response.',
+  snapshot: 'D1 could not save the daily snapshot.',
+  timeout: 'Gateway request timed out.',
+} as const;
+
+export class ImportStageError extends Error {
+  constructor(stage: keyof typeof importMessages) {
+    super(importMessages[stage]);
+  }
+}
+
+function gatewayError(stage: 'fetch' | 'decode', error: unknown, signal: AbortSignal) {
+  return new ImportStageError(signal.aborted || (error instanceof Error && error.name === 'TimeoutError') ? 'timeout' : stage);
+}
 
 export function normalizeLog(value: unknown): Log {
   const row = value as Record<string, unknown>;
@@ -28,10 +46,21 @@ export async function fetchDay(config: GatewayConfig, date: string, end: string,
   const rows = new Map<string, Log>();
   for (let page = 1; page <= 100; page++) {
     url.searchParams.set('page', String(page));
-    const response = await http(url.toString(), { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(8000), redirect: 'error' });
+    const signal = AbortSignal.timeout(8000);
+    let response: Response;
+    try {
+      response = await http(url.toString(), { headers: { Authorization: `Bearer ${token}` }, signal, redirect: 'error' });
+    } catch (error) {
+      throw gatewayError('fetch', error, signal);
+    }
     if (!response.ok) throw new Error(`Gateway API returned ${response.status}`);
-    const data = await response.json<{ success: boolean; result: unknown[]; result_info?: { truncated?: boolean } }>();
-    if (!data.success || !Array.isArray(data.result)) throw new Error('Gateway listing failed');
+    let data: GatewayPage | null;
+    try {
+      data = await response.json<GatewayPage | null>();
+    } catch (error) {
+      throw gatewayError('decode', error, signal);
+    }
+    if (!data?.success || !Array.isArray(data.result)) throw new Error('Gateway listing failed');
     if (data.result_info?.truncated) throw new Error('Gateway listing was truncated');
     const before = rows.size;
     for (const raw of data.result) {
@@ -60,10 +89,16 @@ export async function syncDay(db: D1Database, config: GatewayConfig, date: strin
   const final = next <= now;
   const rows = packDay(await fetchDay(config, date, final ? next : now));
   const covered = trackIdle || rows.length > 0;
-  const result = await db.prepare(`INSERT INTO day_snapshots (date, synced_at, final, covered, totals) VALUES (?, ?, ?, ?, ?)
-    ON CONFLICT(date) DO UPDATE SET synced_at=excluded.synced_at, final=excluded.final,
-    covered=excluded.covered, totals=excluded.totals
-    WHERE day_snapshots.final=0 AND day_snapshots.synced_at < excluded.synced_at`)
-    .bind(date, now, Number(final), Number(covered), JSON.stringify(rows)).run();
+  const totals = JSON.stringify(rows);
+  let result: D1Result;
+  try {
+    result = await db.prepare(`INSERT INTO day_snapshots (date, synced_at, final, covered, totals) VALUES (?, ?, ?, ?, ?)
+      ON CONFLICT(date) DO UPDATE SET synced_at=excluded.synced_at, final=excluded.final,
+      covered=excluded.covered, totals=excluded.totals
+      WHERE day_snapshots.final=0 AND day_snapshots.synced_at < excluded.synced_at`)
+      .bind(date, now, Number(final), Number(covered), totals).run();
+  } catch {
+    throw new ImportStageError('snapshot');
+  }
   return { final, covered, changed: result.meta.changes > 0, requests: rows.reduce((sum, row) => sum + row.requests, 0), unpriced: rows.reduce((sum, row) => sum + row.unpriced, 0) };
 }
