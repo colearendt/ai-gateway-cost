@@ -1,0 +1,37 @@
+{
+  "name": "ai-gateway-cost",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "cloudflare": {
+    "bindings": {
+      "DB": {
+        "description": "D1 database for daily cost summaries, settings, and notes. Use a dedicated database; deployment applies migrations automatically."
+      },
+      "CF_ACCOUNT_ID": {
+        "description": "Cloudflare account ID that owns the AI Gateway you want to import from."
+      },
+      "CF_AI_GATEWAY_ID": {
+        "description": "ID of an existing AI Gateway with logging enabled."
+      },
+      "CF_API_TOKEN": {
+        "description": "Read-only API token scoped to the Gateway account, with AI Gateway Read or AI Gateway Metadata Read. Enter as a secret, not a plaintext variable."
+      }
+    }
+  },
+  "scripts": {
+    "dev": "wrangler dev",
+    "build": "astro build",
+    "test": "vitest run",
+    "deploy": "npm run build && wrangler d1 migrations apply DB --remote && wrangler deploy"
+  },
+  "dependencies": {
+    "astro": "^5.0.0"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261119.1",
+    "typescript": "^5.6.0",
+    "vitest": "^2.1.0",
+    "wrangler": "^4.169.1"
+  }
+}

@@ -1,93 +1,59 @@
-# ai-gateway-cost
+# AI Gateway Cost
 
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/colearendt/ai-gateway-cost)
 
+See [deployment and Access setup](#deploy-to-cloudflare) before opening the dashboard to your team.
 
-## Getting started
+An internal dashboard for reported AI Gateway spend. It stores daily provider/model aggregates in D1 independently of Gateway log retention; no raw logs, prompts, or responses are stored. Cloudflare Access is the login boundary. Everyone allowed by the Access policy can edit shared settings and notes.
 
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
+## What to expect on the first visit
 
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
+- **Day one:** Set the monthly target and funds pool or add notes before importing. Click **Import recent logs** for today's reported cost and the newest available history. Today is in progress; no data is shown as a dash, not $0. Requests without prices are counted separately.
+- **Week one:** The rolling 7-day window reports how many days are covered. Simple forecasts can appear after one completed, priced or verified idle day; linear trend waits for seven consecutive days. Early estimates are labeled with their sample size.
+- **Month one:** The rolling 30-day window fills as days are imported. Month-to-date spend is separate from the rolling window. Forecasts disclose if they estimated any earlier unobserved days. The pool is a dated manual balance, not a live ledger.
 
-## Add your files
+The importer checks up to 30 earlier UTC days in batches. The manual action imports today and up to three earlier days per click; the daily 03:00 UTC job imports today and up to seven earlier days. An empty day from before tracking began is not assumed to be a zero-use day. Once collected, snapshots are kept for 400 days by default. Actual spend is based on the `cost` field in the Gateway logs, not an invoice. Import requires Gateway logging to be enabled. A day that exceeds the 100-page import limit or fails upstream is not published as a complete snapshot. Start with a lower-volume gateway for the first live trial.
 
-* [Create](https://docs.gitlab.com/user/project/repository/web_editor/#create-a-file) or [upload](https://docs.gitlab.com/user/project/repository/web_editor/#upload-a-file) files
-* [Add files using the command line](https://docs.gitlab.com/topics/git/add_files/#add-files-to-a-git-repository) or push an existing Git repository with the following command:
+### Spend chart and live import diagnostics
 
+The dashboard opens on reported daily spend. Switch to rolling 7-day or 30-day totals for completed UTC days. Striped bars mark partial coverage or today so far. A dash means no priced amount; the dot marks a reported zero. Hover, focus, or tap a date to read its coverage, or expand **View underlying data**.
+
+Click **Import recent logs** to open **Live import diagnostics**. The panel shows missing configuration or the latest manual or scheduled run, with progress and safe errors for each UTC day. It updates while open and does not stream Gateway requests. It never displays raw Gateway logs, prompts, responses, or credentials. Spend itself still comes from manual and scheduled imports. Worker console logging is enabled for troubleshooting; automatic invocation logs are off.
+
+## Local checks
+
+Use Node.js 22.19 or newer.
+
+```sh
+npm install
+npm test
+npx tsc --noEmit
+npm run build
+npx wrangler d1 migrations apply ai-gateway-cost --local
+npm run dev
 ```
-cd existing_repo
-git remote add origin https://gitlab.cfdata.org/carendt/ai-gateway-cost.git
-git branch -M main
-git push -uf origin main
-```
 
-## Integrate with your tools
+## Deploy to Cloudflare
 
-* [Set up project integrations](https://gitlab.cfdata.org/carendt/ai-gateway-cost/-/settings/integrations)
+Click the button above once the source repository is public. Choose the Cloudflare account for the Worker and its database. The template declares these inputs for Cloudflare's setup screen:
 
-## Collaborate with your team
+| Input | What to enter |
+| --- | --- |
+| `DB` | Use a dedicated D1 database. The button provisions and binds it in your account, replacing the template's placeholder ID. The default deploy command applies the schema migrations before deploying the Worker. |
+| `CF_ACCOUNT_ID` | The Cloudflare account ID that owns the Gateway. |
+| `CF_AI_GATEWAY_ID` | The ID of an existing AI Gateway with logging enabled. |
+| `CF_API_TOKEN` (secret) | A Cloudflare API token scoped to the Gateway account with AI Gateway Read or AI Gateway Metadata Read. Enter it only in a secret field, never in Git or a plaintext variable. |
 
-* [Invite team members and collaborators](https://docs.gitlab.com/user/project/members/)
-* [Create a new merge request](https://docs.gitlab.com/user/project/merge_requests/creating_merge_requests/)
-* [Automatically close issues from merge requests](https://docs.gitlab.com/user/project/issues/managing_issues/#closing-issues-automatically)
-* [Enable merge request approvals](https://docs.gitlab.com/user/project/merge_requests/approvals/)
-* [Set auto-merge](https://docs.gitlab.com/user/project/merge_requests/auto_merge/)
+If the setup screen doesn't offer a credential field, add it under **Workers & Pages → your Worker → Settings → Variables and Secrets**. Use **Text** for the two IDs and **Secret** for the token. If you set the IDs in the dashboard, also set the same non-secret values in the generated repository's Wrangler config for future deploys.
 
-## Test and Deploy
+### Protect and attach a hostname
 
-Use the built-in continuous integration in GitLab.
+The Deploy to Cloudflare setup does not configure an Access policy or custom hostname. The template ships with `workers.dev` and preview URLs disabled and no custom route. Leave them disabled; the app does not have its own login.
 
-* [Get started with GitLab CI/CD](https://docs.gitlab.com/ci/quick_start/)
-* [Analyze your code for known vulnerabilities with Static Application Security Testing (SAST)](https://docs.gitlab.com/user/application_security/sast/)
-* [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/topics/autodevops/requirements/)
-* [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/user/clusters/agent/)
-* [Set up protected environments](https://docs.gitlab.com/ci/environments/protected_environments/)
+1. Before attaching a hostname, enable [Worker-level Cloudflare Access](https://developers.cloudflare.com/workers/configuration/cloudflare-access/#protect-one-worker) under **Workers & Pages → your Worker → Access**, select **All traffic**, and choose who can sign in. Alternatively, create a [self-hosted Access application](https://developers.cloudflare.com/workers/configuration/cloudflare-access/#protect-a-specific-hostname-custom-domain-or-path) covering the entire intended hostname, not just a single path.
+2. In **Settings → Domains & Routes → Add → Custom Domain**, attach the protected hostname from an active Cloudflare zone. Do not add any unprotected routes or path-level bypass policies.
+3. In a signed-out browser, confirm both `/` and `/api/dashboard` require sign-in or are blocked. Then sign in and click **Import recent logs** to verify the Gateway connection.
 
-***
+### Deploy manually instead
 
-# Editing this README
-
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thanks to [makeareadme.com](https://www.makeareadme.com/) for this template.
-
-## Suggestions for a good README
-
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
-
-## Name
-Choose a self-explaining name for your project.
-
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
-
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
-
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
-
-## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
-
-## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
-
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
-
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
-
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
-
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
-
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
-
-## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
-
-## License
-For open source projects, say how it is licensed.
-
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+Create a D1 database with `npx wrangler d1 create ai-gateway-cost`, replace the placeholder ID in `wrangler.jsonc`, and set the two Gateway IDs in `vars`. Run `npm run deploy`, then set the token as a Worker secret with `npx wrangler secret put CF_API_TOKEN` or in the dashboard. Follow the Access steps above before attaching a hostname. For local development, you can put all three Gateway values in a gitignored `.dev.vars` file.
