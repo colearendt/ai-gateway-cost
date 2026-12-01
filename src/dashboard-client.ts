@@ -1,3 +1,6 @@
+import { renderSpendChart } from './spend-chart';
+import { watchImports } from './import-client';
+import './spend-chart.css';
 import type { dashboard } from './store';
 
 type Snapshot = Awaited<ReturnType<typeof dashboard>>;
@@ -16,8 +19,8 @@ const input = (name: string) => settings.elements.namedItem(name) as HTMLInputEl
 const boxes = [...settings.querySelectorAll<HTMLInputElement>('input[name=method]')];
 const labels = { average7: 'Last 7 days', average30: 'Last 30 days', runRate: 'This month’s pace', linear: 'Linear trend' };
 
-async function api<T>(path: string, method = 'GET', data?: unknown): Promise<T> {
-  const r = await fetch('/api/' + path, {method, ...(data !== undefined && {headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data)})});
+async function api<T>(path: string, method = 'GET', data?: unknown, signal?: AbortSignal): Promise<T> {
+  const r = await fetch('/api/' + path, {method, signal, ...(data !== undefined && {headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data)})});
   const value = await r.json().catch(() => null) as (T & { error?: string }) | null;
   if (!r.ok || !value) throw new Error(value?.error || 'Could not reach the dashboard. Check your Access session and try again.');
   return value;
@@ -40,21 +43,7 @@ function render(s: Snapshot, loadSettings = false) {
     card('Funds pool', s.settings.poolAsOf ? money(s.settings.poolAmount) : 'Not set', s.settings.poolAsOf ? `Recorded balance as of ${s.settings.poolAsOf}` : 'Record a balance below'),
   );
   el('forecasts').replaceChildren(...(s.forecasts.length ? s.forecasts.map(f => card(labels[f.method], money(f.projectedMonthTotal), [f.confidence ? `${f.sampleDays} sample days · ${f.confidence} confidence` : '', f.reason].filter(Boolean).join(' · '))) : [node('p', 'No forecast methods enabled. Choose one below.')]));
-  const makeTrend = (label: string, rows: Snapshot['trends']['week']) => {
-    const group = node('section');
-    group.appendChild(node('h3', label));
-    const peak = Math.max(0, ...rows.map(r => r.cost ?? 0));
-    const list = node('ul');
-    for (const r of rows.slice().reverse()) {
-      const li = node('li', `${r.date} · ${money(r.cost)} · ${coverage(r)}`);
-      if (r.cost !== null && peak > 0) {
-        const bar = node('meter'); bar.max = peak; bar.value = r.cost; bar.setAttribute('aria-hidden', 'true'); li.appendChild(bar);
-      }
-      list.appendChild(li);
-    }
-    group.appendChild(list); return group;
-  };
-  el('trends').replaceChildren(makeTrend('7-day windows', s.trends.week), makeTrend('30-day windows', s.trends.month));
+  renderSpendChart(s.trends, money);
   el('notes').replaceChildren(...(s.annotations.length ? s.annotations.map(a => {
     const item = node('li');
     for (const child of [node('strong', a.subject), node('p', a.note), node('small', [a.date, ...a.tags, a.followUp ? (a.done ? 'Done' : 'Follow up') : null].filter(Boolean).join(' · '))]) item.appendChild(child);
@@ -81,10 +70,14 @@ async function action(button: HTMLButtonElement, fn: () => Promise<string>) {
   finally { button.disabled = false; }
 }
 const refresh = el<HTMLButtonElement>('refresh');
+const checkImport = watchImports(() => api('import-status', 'GET', undefined, AbortSignal.timeout(5000)), () => refresh.disabled);
 refresh.onclick = () => action(refresh, async () => {
+  el<HTMLDetailsElement>('import-debug').open = true;
   status('Importing recent logs…');
-  const r = await api<{attempted: number; failures: number}>('refresh', 'POST', {});
-  return r.failures ? `Imported ${r.attempted - r.failures} of ${r.attempted} requested days. Try again or check the Worker logs.` : 'Import finished. Older available logs are added in batches.';
+  try {
+    const r = await api<{attempted: number; failures: number}>('refresh', 'POST', {});
+    return r.failures ? `${r.failures} of ${r.attempted} days failed. See live import diagnostics.` : 'Import finished. Older available logs are added in batches.';
+  } finally { void checkImport(); }
 });
 settings.onsubmit = e => {
   e.preventDefault();

@@ -38,11 +38,19 @@ export function summarize(rows: Day[], today: string, through: string | null, me
     const remaining = estimate.projectedMonthTotal + missing * estimate.dailyRate;
     return { ...estimate, projectedMonthTotal: remaining + Math.max(0, (byDate.get(today)?.cost ?? 0) - (method === 'runRate' ? estimate.dailyRate : todayEstimate)), sampleDays, reason: [missing ? `${missing} earlier days in this month were estimated, not measured.` : '', byDate.get(today)?.unpriced ? 'Some of today’s requests have no reported price.' : ''].filter(Boolean).join(' ') || null };
   });
+  const point = (date: string, values: ReturnType<typeof window>, inProgress = false) => ({ date, ...values,
+    partial: values.covered > 0 && (inProgress || values.unpriced > 0 || values.covered < values.days),
+  });
+  const daily = Array.from({length: 30}, (_, i) => {
+    const date = addDays(today, i - 29);
+    const row = byDate.get(date);
+    return point(date, window(row ? [row] : [], 1), date === today);
+  });
   const rolling = (days: number) => Array.from({length: 30}, (_, i) => {
     const date = addDays(today, i - 30);
-    return { date, ...window(get(days, addDays(date, 1)), days) };
+    return point(date, window(get(days, addDays(date, 1)), days));
   });
   return { through, today: window(rows.filter(r => r.date === today), 1), month,
     week: window(get(7), 7), rollingMonth: window(get(30), 30), forecasts,
-    trends: { week: rolling(7), month: rolling(30) } };
+    trends: { day: daily, week: rolling(7), month: rolling(30) } };
 }

@@ -6,6 +6,18 @@ const today = '2026-06-10';
 const through = today + 'T12:00:00Z';
 
 describe('dashboard coverage', () => {
+  it('charts 30 calendar-aligned days and distinguishes zero, unpriced, missing and today', () => {
+    const r = summarize([{date: '2026-06-07', cost: 0, requests: 0, unpriced: 0}, day('2026-06-08', 0, 1), day(today, 3)], today, through, []);
+    expect(r.trends.day).toHaveLength(30);
+    expect(r.trends.day.slice(-4)).toMatchObject([
+      {date: '2026-06-07', cost: 0, covered: 1, partial: false},
+      {date: '2026-06-08', cost: null, covered: 1, partial: true},
+      {date: '2026-06-09', cost: null, covered: 0, partial: false},
+      {date: today, cost: 3, covered: 1, partial: true},
+    ]);
+    expect(r.trends.week.at(-1)).toMatchObject({date: '2026-06-09', covered: 2, partial: true});
+    expect(r.trends.month.at(-1)?.date).toBe('2026-06-09');
+  });
   it('distinguishes no sync, a partial first day, and a verified idle day', () => {
     expect(summarize([], today, null, []).month.cost).toBeNull();
     const snapshot = summarize([day(today)], today, through, ['average7']);

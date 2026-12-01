@@ -1,5 +1,6 @@
 import { dashboard, refresh, settings, validDate, validateSettings } from './store';
 import type { GatewayConfig } from './ingest';
+import { importStatus, missingGateway } from './import-status';
 
 export interface Env extends GatewayConfig { DB: D1Database }
 const json = (body: unknown, status = 200) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
@@ -12,13 +13,14 @@ async function handle(request: Request, env: Env) {
   const db = env.DB;
   if (request.method === 'GET') {
     if (path === '/api/health') return json({ ok: true });
+    if (path === '/api/import-status') return json(await importStatus(db, env));
     if (path === '/api/dashboard') return json(await dashboard(db, now));
     return bad('Not found', 404);
   }
   // Access authenticates the user; same-origin JSON protects state changes from cross-site requests.
   if (request.headers.get('Origin') !== url.origin || request.headers.get('Content-Type')?.split(';')[0].trim() !== 'application/json') return bad('Expected a same-origin JSON request', 403);
   if (path === '/api/refresh' && request.method === 'POST') {
-    if (!env.CF_API_TOKEN || !env.CF_ACCOUNT_ID || !env.CF_AI_GATEWAY_ID) return bad('Set the Gateway account, ID and read token before importing.', 503);
+    if (missingGateway(env).length) return bad('Set the Gateway account, ID and read token before importing.', 503);
     const result = await refresh(db, env, now, false);
     return json(result);
   }
@@ -66,6 +68,7 @@ export default {
     catch (error) { console.error('Dashboard request failed', error); return bad('Unable to load or save data. Check the Worker and D1 setup.', 500); }
   },
   async scheduled(_controller: ScheduledController, env: Env) {
+    if (missingGateway(env).length) throw new Error('Gateway credentials are not configured');
     const result = await refresh(env.DB, env, new Date().toISOString(), true);
     if (result.failures) throw new Error(`${result.failures} Gateway imports failed`);
   },

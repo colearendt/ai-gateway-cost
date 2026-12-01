@@ -59,9 +59,11 @@ export async function syncDay(db: D1Database, config: GatewayConfig, date: strin
   const next = `${addDays(date, 1)}T00:00:00.000Z`;
   const final = next <= now;
   const rows = packDay(await fetchDay(config, date, final ? next : now));
-  await db.prepare(`INSERT INTO day_snapshots (date, synced_at, final, covered, totals) VALUES (?, ?, ?, ?, ?)
+  const covered = trackIdle || rows.length > 0;
+  const result = await db.prepare(`INSERT INTO day_snapshots (date, synced_at, final, covered, totals) VALUES (?, ?, ?, ?, ?)
     ON CONFLICT(date) DO UPDATE SET synced_at=excluded.synced_at, final=excluded.final,
     covered=excluded.covered, totals=excluded.totals
     WHERE day_snapshots.final=0 AND day_snapshots.synced_at < excluded.synced_at`)
-    .bind(date, now, Number(final), Number(trackIdle || rows.length > 0), JSON.stringify(rows)).run();
+    .bind(date, now, Number(final), Number(covered), JSON.stringify(rows)).run();
+  return { final, covered, changed: result.meta.changes > 0, requests: rows.reduce((sum, row) => sum + row.requests, 0), unpriced: rows.reduce((sum, row) => sum + row.unpriced, 0) };
 }

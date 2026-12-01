@@ -14,6 +14,12 @@ An internal dashboard for reported AI Gateway spend. It stores daily provider/mo
 
 The importer checks up to 30 earlier UTC days in batches. The manual action imports today and up to three earlier days per click; the daily 03:00 UTC job imports today and up to seven earlier days. An empty day from before tracking began is not assumed to be a zero-use day. Once collected, snapshots are kept for 400 days by default. Actual spend is based on the `cost` field in the Gateway logs, not an invoice. Import requires Gateway logging to be enabled. A day that exceeds the 100-page import limit or fails upstream is not published as a complete snapshot. Start with a lower-volume gateway for the first live trial.
 
+### Spend chart and live import diagnostics
+
+The dashboard opens on reported daily spend. Switch to rolling 7-day or 30-day totals for completed UTC days. Striped bars mark partial coverage or today so far. A dash means no priced amount; the dot marks a reported zero. Hover, focus, or tap a date to read its coverage, or expand **View underlying data**.
+
+Click **Import recent logs** to open **Live import diagnostics**. The panel shows missing configuration or the latest manual or scheduled run, with progress and safe errors for each UTC day. It updates while open and does not stream Gateway requests. It never displays raw Gateway logs, prompts, responses, or credentials. Spend itself still comes from manual and scheduled imports. Worker console logging is enabled for troubleshooting; automatic invocation logs are off.
+
 ## Local checks
 
 Use Node.js 22.19 or newer.
