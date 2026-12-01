@@ -2,7 +2,7 @@ import { startImport, saveImport } from './import-status';
 import { addDays } from './core/aggregate';
 import { summarize } from './core/dashboard';
 import { DEFAULT_SETTINGS, PROJECTION_METHODS, type Settings, type Annotation } from './core/types';
-import { syncDay, type GatewayConfig, type packDay } from './ingest';
+import { ImportStageError, syncDay, type GatewayConfig, type packDay } from './ingest';
 
 export async function settings(db: D1Database): Promise<Settings> {
   const value = await db.prepare("SELECT value FROM settings WHERE key='dashboard'").first<string>('value');
@@ -51,8 +51,8 @@ export async function refresh(db: D1Database, config: GatewayConfig, now: string
       } catch (error) {
         failures++;
         const detail = error instanceof Error ? error.message : '';
-        const message = /^(Gateway API returned [1-5]\d\d|Gateway listing failed|Gateway listing was truncated|Gateway pagination stalled|Gateway day exceeded the import page limit|Unexpected gateway log format|Gateway returned logs outside the requested interval)$/.test(detail)
-          ? detail : error instanceof Error && error.name === 'TimeoutError' ? 'Gateway request timed out.' : 'Could not import this day. Check Worker logs.';
+        const message = error instanceof ImportStageError || /^(Gateway API returned [1-5]\d\d|Gateway listing failed|Gateway listing was truncated|Gateway pagination stalled|Gateway day exceeded the import page limit|Unexpected gateway log format|Gateway returned logs outside the requested interval)$/.test(detail)
+          ? detail : 'Could not import this day. Check Worker logs.';
         console.warn('Gateway sync failed', date, message);
         run.days[i] = { date, status: 'failed', message };
       }
