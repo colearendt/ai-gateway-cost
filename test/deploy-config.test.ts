@@ -17,11 +17,20 @@ it('provides deploy-time Gateway and D1 fields without putting the token in plai
     CF_API_TOKEN: expect.objectContaining({ description: expect.any(String) }),
   }));
   expect(config.vars).toEqual({ CF_ACCOUNT_ID: '', CF_AI_GATEWAY_ID: '' });
-  expect(file('.dev.vars.example').trim()).toBe('CF_ACCOUNT_ID=\nCF_AI_GATEWAY_ID=\nCF_API_TOKEN=');
+  const devVarKeys = file('.dev.vars.example').split('\n').filter((line) => line.trim() !== '' && !line.startsWith('#'));
+  expect(devVarKeys).toEqual(['CF_ACCOUNT_ID=', 'CF_AI_GATEWAY_ID=', 'CF_API_TOKEN=']);
   expect(config.observability.logs).toMatchObject({enabled: true, invocation_logs: false});
   expect(config.d1_databases[0]).toMatchObject({ binding: 'DB', database_name: 'ai-gateway-cost' });
   expect(config.d1_databases[0].database_id).toMatch(/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
   expect(pkg.scripts.deploy).toMatch(/wrangler d1 migrations apply DB --remote && wrangler deploy/);
+});
+
+it('asks for an AI Gateway Read token scoped to one account, created from a name-only account token link', () => {
+  const description: string = pkg.cloudflare.bindings.CF_API_TOKEN.description;
+  expect(description).toContain('AI Gateway Read');
+  expect(description).not.toContain('Metadata Read');
+  expect(description).toContain('scoped to the one account that owns the gateway');
+  expect(description).toMatch(/\]\(https:\/\/dash\.cloudflare\.com\/\?to=\/:account\/api-tokens&name=[^)]+\)/);
 });
 
 it('ships without a public endpoint before Access is configured', () => {
